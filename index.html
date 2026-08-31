@@ -130,7 +130,7 @@
           </div>
         </div>
         <p class="painel-sub" id="rank-esp-sub">Estado inteiro (selecione um município para detalhar) · todas as categorias, role para ver mais</p>
-        <div class="wrap-grafico-scroll"><canvas id="grafico-rank-especialidade"></canvas></div>
+        <div class="wrap-grafico-scroll"><div class="grafico-scroll-interno"><canvas id="grafico-rank-especialidade"></canvas></div></div>
       </div>
       <div class="painel">
         <div class="painel-titulo-linha">
@@ -141,7 +141,7 @@
           </div>
         </div>
         <p class="painel-sub" id="rank-sub-sub">Estado inteiro (selecione um município para detalhar) · todas as categorias, role para ver mais</p>
-        <div class="wrap-grafico-scroll"><canvas id="grafico-rank-subespecialidade"></canvas></div>
+        <div class="wrap-grafico-scroll"><div class="grafico-scroll-interno"><canvas id="grafico-rank-subespecialidade"></canvas></div></div>
       </div>
     </div>
 
@@ -287,7 +287,53 @@
             <option value="regiao">Região de Saúde</option>
           </select>
         </div>
-        <div class="wrap-grafico-scroll" style="max-height:480px"><canvas id="grafico-taxa-crescimento"></canvas></div>
+        <div class="wrap-grafico-scroll" style="max-height:480px"><div class="grafico-scroll-interno"><canvas id="grafico-taxa-crescimento"></canvas></div></div>
+      </div>
+    </div>
+
+    <!-- v5: taxa DA FILA (fila / população), pedido separado da taxa de crescimento
+         populacional acima -- fica aqui na aba População por pedido da Marta,
+         mas o numerador é sempre fila de espera, não população. -->
+    <div class="grade-2col">
+      <div class="painel" style="grid-column:1 / -1">
+        <div class="painel-titulo-linha">
+          <h2>Taxa da fila por 1.000 hab — série histórica estadual (2023–2025)</h2>
+          <div class="ferramentas-grafico" data-grafico="grafico-taxa-fila-historico" data-titulo="Taxa da fila por 1.000 hab — série histórica estadual">
+            <button class="btn-icone btn-expandir-grafico" title="Expandir">⤢</button>
+            <button class="btn-icone btn-baixar-grafico" title="Baixar imagem (PNG)">⬇</button>
+          </div>
+        </div>
+        <p class="painel-sub">Fila de espera (fotografia de dezembro de cada ano) ÷ população do mesmo ano × 1.000 · Rio Grande do Sul inteiro, não filtra por município</p>
+        <div class="painel-controles">
+          <select id="sel-taxa-fila-historico"></select>
+        </div>
+        <canvas id="grafico-taxa-fila-historico" height="280"></canvas>
+      </div>
+    </div>
+
+    <div class="grade-painel">
+      <div class="painel">
+        <h2>Mapa — taxa da fila por 1.000 hab</h2>
+        <p class="painel-sub">Fila atual (2026) ÷ população 2025 × 1.000 · respeita o nível de comparação selecionado no topo</p>
+        <div class="painel-controles">
+          <select id="sel-taxa-fila-mapa"></select>
+        </div>
+        <div id="mapa-taxa-fila"></div>
+        <div class="legenda-mapa" id="legenda-mapa-taxa-fila"></div>
+      </div>
+      <div class="painel">
+        <div class="painel-titulo-linha">
+          <h2 id="ranking-taxa-fila-titulo">Taxa da fila por 1.000 hab — por Município</h2>
+          <div class="ferramentas-grafico" data-grafico="grafico-taxa-fila-abrangencia" data-titulo="Taxa da fila por 1.000 hab">
+            <button class="btn-icone btn-expandir-grafico" title="Expandir">⤢</button>
+            <button class="btn-icone btn-baixar-grafico" title="Baixar imagem (PNG)">⬇</button>
+          </div>
+        </div>
+        <p class="painel-sub">Fila atual (2026) ÷ população 2025 × 1.000</p>
+        <div class="painel-controles">
+          <select id="sel-taxa-fila-abrangencia"></select>
+        </div>
+        <div class="wrap-grafico-scroll"><div class="grafico-scroll-interno"><canvas id="grafico-taxa-fila-abrangencia"></canvas></div></div>
       </div>
     </div>
 

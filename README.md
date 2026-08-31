@@ -4,7 +4,14 @@ Site estático (não precisa de build, servidor, nem Node/Python instalado para
 rodar). Só precisa dos arquivos desta pasta publicados em algum lugar que
 sirva arquivos estáticos — o GitHub Pages faz isso de graça.
 
-## Novidades desta versão (v3, 26/08/2026)
+## Novidades desta versão (v5, 29/08/2026)
+
+Dois ajustes, um de correção e um de análise nova:
+
+- **Corrigido bug visual grave dos gráficos de barra** (rankings de Especialidade Mãe, Sub Especialidade e Taxa de crescimento populacional): os rótulos apareciam sobrepostos/ilegíveis. Causa raiz: a altura calculada em JavaScript era aplicada na mesma `<div>` que tem `max-height` no CSS — quando isso acontece, o menor vence e o conteúdo real ficava sempre travado em 420px, não importa o valor mandado pelo JS. Corrigido movendo a altura calculada para uma `<div>` filha nova, mantendo a `<div>` externa só com a rolagem. Verificado visualmente num navegador real (não só por teste automatizado) antes de entregar.
+- **Nova seção "Taxa da fila por 1.000 hab" na aba População** (fila de espera ÷ população, não confundir com a taxa de crescimento populacional que já existia): série histórica estadual 2023–2025 por especialidade (fotografia de dezembro de cada ano ÷ população do mesmo ano) e um parâmetro atual (fila 2026 ÷ população 2025) por Município/Região/Macrorregião/Estado, com mapa e gráfico de barras, ambos por especialidade.
+
+## Novidades da versão anterior (v3, 26/08/2026)
 
 Painel já confirmado como correto pela Marta (números batendo com a página
 oficial da SES-RS) — esta leva foi só ajustes de comparação/usabilidade:

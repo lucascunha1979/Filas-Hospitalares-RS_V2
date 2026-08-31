@@ -135,8 +135,15 @@ main{padding:20px 24px 60px;max-width:1400px;margin:0 auto}
 
 /* rankings roláveis — mostram todas as categorias, sem cortar em top N */
 .wrap-grafico-scroll{max-height:420px;overflow-y:auto;overflow-x:hidden}
+/* v5: a altura dinamica calculada em app.js (Math.max(ALTURA_MIN,n*ALTURA_POR_BARRA))
+   precisa ir numa div FILHA desta, nunca nesta mesma div -- ela tem max-height, e
+   quando height inline e max-height coexistem no mesmo elemento, o menor vence:
+   o conteudo ficava sempre espremido em 420px reais, nao importa o que o JS mandasse.
+   Isso e o que causava tanto os rotulos escondidos (autoSkip antigo) quanto os
+   rotulos sobrepostos/ilegiveis (autoSkip:false, v3) -- o mesmo bug nas duas formas. */
+.grafico-scroll-interno{position:relative;width:100%}
 
-#mapa,#mapa-pop{height:520px;border-radius:8px;overflow:hidden;background:var(--cinza-200)}
+#mapa,#mapa-pop,#mapa-taxa-fila{height:520px;border-radius:8px;overflow:hidden;background:var(--cinza-200)}
 .legenda-mapa{display:flex;align-items:center;gap:8px;font-size:.72rem;color:var(--cinza-700);margin-top:8px;flex-wrap:wrap}
 .legenda-escala{display:flex;height:10px;border-radius:4px;overflow:hidden;flex:1;min-width:160px;max-width:280px}
 .legenda-escala span{flex:1}

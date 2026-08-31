@@ -89,6 +89,13 @@ function fmtPermil(n, casas = 2) {
   const sinal = n > 0 ? "+" : "";
   return `${sinal}${Number(n).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas })}‰`;
 }
+function fmtTaxaPermil(n, casas = 2) {
+  // v5: como fmtPermil, mas sem o sinal "+" -- taxa da fila e' um NIVEL
+  // (fila/pop), nao uma variacao/crescimento, entao nao faz sentido mostrar
+  // "+29,00‰" como se fosse um aumento.
+  if (n === null || n === undefined || Number.isNaN(n)) return "—";
+  return `${Number(n).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas })}‰`;
+}
 function numOuNulo(v) {
   if (v === null || v === undefined) return null;
   const s = String(v).trim();
@@ -167,8 +174,10 @@ async function iniciar() {
   montarAbas();
   montarMapaFila();
   montarMapaPopulacao();
+  montarMapaTaxaFila();
   montarSeletorHistorico();
   montarSeletorTempoMediano();
+  montarSeletoresTaxaFila();
   montarFerramentasGrafico();
   montarExportarPdf();
   document.getElementById("sel-tempo-mediano").addEventListener("change", () => renderTabelaTempoMediano());
@@ -177,12 +186,28 @@ async function iniciar() {
   document.getElementById("pop-agrupamento").addEventListener("change", () => renderGraficoPopRegiao());
   document.getElementById("taxa-agrupamento").addEventListener("change", () => renderGraficoTaxaCrescimento());
   document.getElementById("hist-especialidade").addEventListener("change", () => renderGraficoHistoricoEspecialidade());
+  document.getElementById("sel-taxa-fila-historico").addEventListener("change", () => renderGraficoTaxaFilaHistorico());
+  // v5: os dois seletores de especialidade (mapa e ranking) ficam
+  // sincronizados -- mudar um atualiza o outro e os dois visuais juntos,
+  // pra nao dar a impressao de estar vendo especialidades diferentes lado
+  // a lado sem perceber.
+  document.getElementById("sel-taxa-fila-mapa").addEventListener("change", (e) => {
+    document.getElementById("sel-taxa-fila-abrangencia").value = e.target.value;
+    atualizarCamadaTaxaFila();
+    renderGraficoTaxaFilaAbrangencia();
+  });
+  document.getElementById("sel-taxa-fila-abrangencia").addEventListener("change", (e) => {
+    document.getElementById("sel-taxa-fila-mapa").value = e.target.value;
+    atualizarCamadaTaxaFila();
+    renderGraficoTaxaFilaAbrangencia();
+  });
   document.getElementById("f-abrangencia").addEventListener("change", (e) => {
     estado.abrangencia = e.target.value;
     atualizarTudo();
   });
   document.getElementById("btn-limpar-filtros").addEventListener("click", limparFiltros);
 
+  renderGraficoTaxaFilaHistorico();
   atualizarTudo();
   document.getElementById("carregando").classList.add("oculto");
 }
@@ -401,6 +426,8 @@ function atualizarTudo() {
   renderGraficoPopRegiao();
   renderGraficoPopEvolucao();
   renderGraficoTaxaCrescimento();
+  atualizarCamadaTaxaFila();
+  renderGraficoTaxaFilaAbrangencia();
 }
 
 function rotuloFiltroAtual() {
@@ -980,6 +1007,193 @@ function renderGraficoTaxaCrescimento() {
       plugins: { tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${fmtPermil(c.raw)}` } } },
       scales: {
         x: { ticks: { callback: (v) => fmtPermil(v, 0) } },
+        y: { ticks: { autoSkip: false, font: { size: 11 } } },
+      },
+    },
+  });
+}
+
+// -------------------------------------------------------------------------
+// v5 — TAXA DA FILA (fila / população), pedido separado da taxa de
+// crescimento populacional acima: aqui o numerador é sempre a fila de
+// espera, nunca a população. Vive na aba População por pedido da Marta,
+// mas mede outra coisa. Duas visões:
+//   1) série histórica ESTADUAL 2023/2024/2025, por especialidade —
+//      snapshot de dezembro de cada ano ÷ população daquele ano.
+//   2) parâmetro ATUAL (fila 2026 ÷ pop 2025), por abrangência
+//      (município/região/macrorregião/estado), também por especialidade —
+//      reaproveita o filtro e o seletor de abrangência já existentes.
+// -------------------------------------------------------------------------
+function montarSeletoresTaxaFila() {
+  const especialidades = [...new Set(estado.dados.histEsp.map((r) => r.EspecialidadeMae))]
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b, "pt-BR"));
+  ["sel-taxa-fila-historico", "sel-taxa-fila-mapa", "sel-taxa-fila-abrangencia"].forEach((id) => {
+    const sel = document.getElementById(id);
+    sel.append(new Option("Todas as especialidades", ""));
+    especialidades.forEach((nome) => sel.append(new Option(nome, nome)));
+  });
+}
+
+// snapshot de dezembro de cada ano (2023/2024/2025) para o RS inteiro.
+// "Todas as especialidades" usa o Total já validado de historico_central_
+// regulacao.json (evita somar 74 categorias e arriscar dupla contagem);
+// uma especialidade específica usa o próprio histórico por especialidade.
+function calcularTaxaFilaHistoricoEstado(especialidade) {
+  const anos = [2023, 2024, 2025];
+  const popPorAno = { 2023: 0, 2024: 0, 2025: 0 };
+  estado.dados.municipiosGeo.features.forEach((f) => {
+    popPorAno[2023] += numOuNulo(f.properties.pop_2023) || 0;
+    popPorAno[2024] += numOuNulo(f.properties.pop_2024) || 0;
+    popPorAno[2025] += numOuNulo(f.properties.pop_2025) || 0;
+  });
+  const filaPorAno = anos.map((ano) => {
+    const mesAno = `dez/${ano}`;
+    if (!especialidade) {
+      const registro = estado.dados.histCentral.find((r) => r["Mes Ano Abrev"] === mesAno);
+      return registro ? numOuNulo(registro["Total Fila de Espera"]) : null;
+    }
+    const registro = estado.dados.histEsp.find(
+      (r) => r.EspecialidadeMae === especialidade && r["Mes Ano Abrev"] === mesAno
+    );
+    return registro ? numOuNulo(registro["Fila Top 6 Especialidades_FiltroPeriodo"]) : null;
+  });
+  const taxas = anos.map((ano, i) => {
+    const fila = filaPorAno[i];
+    const pop = popPorAno[ano];
+    return fila != null && pop ? Math.round((fila / pop) * 1000 * 100) / 100 : null;
+  });
+  return { anos, filaPorAno, popPorAno, taxas };
+}
+
+function renderGraficoTaxaFilaHistorico() {
+  const especialidade = document.getElementById("sel-taxa-fila-historico").value;
+  const { anos, taxas } = calcularTaxaFilaHistoricoEstado(especialidade);
+  const ctx = document.getElementById("grafico-taxa-fila-historico");
+  if (estado.graficos.taxaFilaHistorico) estado.graficos.taxaFilaHistorico.destroy();
+  estado.graficos.taxaFilaHistorico = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: anos.map(String),
+      datasets: [{
+        label: especialidade || "Todas as especialidades",
+        data: taxas,
+        borderColor: "#134e79",
+        backgroundColor: "#134e7922",
+        fill: true,
+        tension: 0.15,
+        pointRadius: 4,
+        spanGaps: true,
+      }],
+    },
+    options: {
+      responsive: true,
+      plugins: { tooltip: { callbacks: { label: (c) => ` ${fmtTaxaPermil(c.raw)}` } } },
+      scales: { y: { ticks: { callback: (v) => fmtTaxaPermil(v, 1) } } },
+    },
+  });
+}
+
+// agrega fila-de-uma-especialidade (ou o total geral, se especialidade for
+// "") por abrangência, e divide pela população 2025 do mesmo grupo -- soma
+// primeiro, divide depois, nunca a média das taxas municipais.
+function agregarTaxaFilaPorEspecialidade(feats, abrangencia, especialidade) {
+  if (!especialidade) {
+    return agregarPorAbrangencia(feats, abrangencia).map((g) => ({
+      nome: g.nome,
+      fila: g.filaGeral,
+      pop2025: g.pop2025,
+      taxa: g.filaGeralPor1000,
+    }));
+  }
+  const grupos = {};
+  feats.forEach((f) => {
+    const p = f.properties;
+    const chave = chaveAbrangencia(p, abrangencia);
+    if (!chave) return;
+    if (!grupos[chave]) grupos[chave] = { nome: chave, fila: 0, pop2025: 0 };
+    const registros = estado.dados.rankEsp[p[CAMPO_MUN]] || [];
+    const item = registros.find((r) => r.EspecialidadeMae === especialidade);
+    grupos[chave].fila += item ? numOuNulo(item.Total_Fila) || 0 : 0;
+    grupos[chave].pop2025 += numOuNulo(p.pop_2025) || 0;
+  });
+  return Object.values(grupos).map((g) => ({
+    ...g,
+    taxa: g.pop2025 ? Math.round((g.fila / g.pop2025) * 1000 * 100) / 100 : null,
+  }));
+}
+
+function montarMapaTaxaFila() {
+  const mapa = L.map("mapa-taxa-fila", { scrollWheelZoom: false }).setView([-29.3, -53.2], 6.4);
+  estado.mapas.taxaFila = mapa;
+  adicionarCamadaBase(mapa);
+  const camada = L.geoJSON(estado.dados.municipiosGeo, {
+    style: () => estiloPadrao(),
+    onEachFeature: (feature, layer) => {
+      layer.on("mouseover", () => layer.setStyle({ weight: 2, color: "#0b2e4f" }));
+      layer.on("mouseout", () => camada.resetStyle(layer));
+    },
+  }).addTo(mapa);
+  estado.camadas.taxaFila = camada;
+  atualizarCamadaTaxaFila();
+}
+function atualizarCamadaTaxaFila() {
+  if (!estado.camadas.taxaFila) return;
+  const especialidade = document.getElementById("sel-taxa-fila-mapa").value;
+  const abrangencia = estado.abrangencia;
+  const escopo = new Set(municipiosNoFiltro().map((f) => f.properties[CAMPO_MUN]));
+  const emFiltro = escopo.size < estado.dados.municipiosGeo.features.length;
+
+  const todosGrupos = agregarTaxaFilaPorEspecialidade(estado.dados.municipiosGeo.features, abrangencia, especialidade);
+  const porNome = {};
+  todosGrupos.forEach((g) => { porNome[g.nome] = g; });
+  const cortes = quantis(todosGrupos.map((g) => g.taxa), RAMP_FILA.length);
+  const rotuloEspecialidade = especialidade || "todas as especialidades";
+
+  estado.camadas.taxaFila.eachLayer((layer) => {
+    const p = layer.feature.properties;
+    const chave = chaveAbrangencia(p, abrangencia);
+    const g = porNome[chave];
+    const valor = g ? g.taxa : null;
+    const noFiltro = !emFiltro || escopo.has(p[CAMPO_MUN]);
+    const cor = noFiltro ? corSequencial(valor, cortes, RAMP_FILA) : "#eef1f4";
+    layer.setStyle({ fillColor: cor, fillOpacity: noFiltro ? 0.78 : 0.25, weight: 0.6, color: "#fff" });
+    layer.bindTooltip(
+      `<div class="tooltip-municipio"><b>${chave}</b><br>Taxa da fila (${rotuloEspecialidade}): ${fmtTaxaPermil(valor)}</div>`,
+      { sticky: true }
+    );
+  });
+  renderLegenda("legenda-mapa-taxa-fila", cortes, RAMP_FILA);
+}
+
+function renderGraficoTaxaFilaAbrangencia() {
+  const especialidade = document.getElementById("sel-taxa-fila-abrangencia").value;
+  const grupos = agregarTaxaFilaPorEspecialidade(municipiosNoFiltro(), estado.abrangencia, especialidade);
+  const pares = grupos
+    .filter((g) => g.taxa != null)
+    .sort((a, b) => b.taxa - a.taxa)
+    .map((g) => [g.nome, g.taxa]);
+
+  const titulo = document.getElementById("ranking-taxa-fila-titulo");
+  if (titulo) titulo.textContent = `Taxa da fila por 1.000 hab — por ${ROTULOS_ABRANGENCIA[estado.abrangencia]}`;
+
+  const canvas = document.getElementById("grafico-taxa-fila-abrangencia");
+  const altura = Math.max(ALTURA_MIN_GRAFICO, pares.length * ALTURA_POR_BARRA);
+  canvas.parentElement.style.height = `${altura}px`;
+  if (estado.graficos["grafico-taxa-fila-abrangencia"]) estado.graficos["grafico-taxa-fila-abrangencia"].destroy();
+  estado.graficos["grafico-taxa-fila-abrangencia"] = new Chart(canvas, {
+    type: "bar",
+    data: {
+      labels: pares.map((p) => p[0]),
+      datasets: [{ label: "Taxa por 1.000 hab", data: pares.map((p) => p[1]), backgroundColor: "#8b5cf6", borderRadius: 4 }],
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ${fmtTaxaPermil(c.raw)}` } } },
+      scales: {
+        x: { ticks: { callback: (v) => fmtTaxaPermil(v, 0) } },
         y: { ticks: { autoSkip: false, font: { size: 11 } } },
       },
     },
